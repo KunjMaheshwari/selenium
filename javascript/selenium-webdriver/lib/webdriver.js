@@ -745,14 +745,27 @@ class WebDriver {
   static createSession(executor, capabilities, onQuit = undefined, clientConfig = undefined) {
     let cmd = new command.Command(command.Name.NEW_SESSION)
 
+    const alwaysMatch = filterNonW3CCaps(capabilities)
     // For W3C remote ends.
     cmd.setParameter('capabilities', {
       firstMatch: [{}],
-      alwaysMatch: filterNonW3CCaps(capabilities),
+      alwaysMatch,
     })
 
+    const bidiRequested = alwaysMatch.get('webSocketUrl') === true
+
     let session = executeCommand(executor, cmd).then(async (s) => {
-      await openBidiConnection(s, clientConfig)
+      try {
+        await openBidiConnection(s, clientConfig, bidiRequested)
+      } catch (err) {
+        try {
+          const quitCmd = new command.Command(command.Name.QUIT).setParameter('sessionId', s.getId())
+          await executeCommand(executor, quitCmd)
+        } catch {
+          // Ignore cleanup failure so the original SessionNotCreatedError surfaces.
+        }
+        throw err
+      }
       return s
     })
     if (typeof onQuit === 'function') {
