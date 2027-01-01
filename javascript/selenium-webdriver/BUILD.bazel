@@ -211,6 +211,7 @@ pkg_tar(
 )
 
 SMALL_TESTS = [
+    "test/bidi/cddl_surface_test.js",
     "test/bidi/domain_error_test.js",
     "test/bidi/domain_test.js",
     "test/bidi/index_test.js",
