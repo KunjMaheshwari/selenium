@@ -92,6 +92,9 @@ class RemoteScript implements Script {
       String value = message.getData().getValue().get().toString();
 
       Map<String, Object> values = JSON.toType(value, MAP_TYPE);
+      if (values == null) {
+        return;
+      }
       String id = (String) values.get("target");
 
       List<WebElement> elements;

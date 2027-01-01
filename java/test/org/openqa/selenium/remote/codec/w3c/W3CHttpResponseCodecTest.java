@@ -158,6 +158,32 @@ class W3CHttpResponseCodecTest {
     assertThat(ex.getAlertText()).isEqualTo("cheese");
   }
 
+  @Test
+  void shouldDecodeJsonNullSuccessBodyWithoutNullPointerException() {
+    HttpResponse response = new HttpResponse();
+    response.setStatus(HTTP_OK);
+    response.addHeader("Content-Type", "application/json; charset=utf-8");
+    response.setContent(bytes("null".getBytes(UTF_8)));
+
+    Response decoded = new W3CHttpResponseCodec().decode(response);
+
+    assertThat(decoded.getState()).isEqualTo("success");
+    assertThat(decoded.getValue()).isNull();
+  }
+
+  @Test
+  void shouldDecodeJsonNullErrorBodyWithoutNullPointerException() {
+    HttpResponse response = new HttpResponse();
+    response.setStatus(HTTP_INTERNAL_ERROR);
+    response.addHeader("Content-Type", "application/json; charset=utf-8");
+    response.setContent(bytes("null".getBytes(UTF_8)));
+
+    Response decoded = new W3CHttpResponseCodec().decode(response);
+
+    assertThat(decoded.getState()).isEqualTo("unknown error");
+    assertThat(decoded.getValue()).isInstanceOf(WebDriverException.class);
+  }
+
   private HttpResponse createValidResponse(int statusCode, Map<String, ?> data) {
     byte[] contents = new Json().toJson(data).getBytes(UTF_8);
 

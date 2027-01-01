@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.ImmutableCapabilities;
+import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.json.Json;
 import org.openqa.selenium.remote.http.HttpClient;
 import org.openqa.selenium.remote.http.HttpRequest;
@@ -130,6 +131,22 @@ class ProtocolHandshakeTest {
     assertThatThrownBy(() -> handshake.createSession(createClient(), command))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Illegal key values seen in w3c capabilities: [cheese]");
+  }
+
+  @Test
+  void shouldFailWithSessionNotCreatedWhenRemoteReturnsJsonNull() {
+    Map<String, Object> params =
+        singletonMap("capabilities", singleton(new ImmutableCapabilities()));
+    Command command = new Command(null, DriverCommand.NEW_SESSION, params);
+
+    HttpResponse response = new HttpResponse();
+    response.setStatus(HTTP_OK);
+    response.setContent(utf8String("null"));
+    RecordingHttpClient client = new RecordingHttpClient(response);
+
+    assertThatThrownBy(() -> new ProtocolHandshake().createSession(client, command))
+        .isInstanceOf(SessionNotCreatedException.class)
+        .hasMessageContaining("Unable to parse remote response: null");
   }
 
   @Nullable
