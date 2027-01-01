@@ -21,13 +21,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,6 +67,13 @@ class ConnectionTest {
               return socket;
             }),
             "ws://localhost:4444/session/1/se/bidi");
+  }
+
+  @AfterEach
+  void tearDown() {
+    if (connection != null) {
+      connection.close();
+    }
   }
 
   @Test
@@ -242,6 +254,138 @@ class ConnectionTest {
     respondWithResult(id, "{\"ready\": true}"); // the registered callback still fires
 
     assertThat(get(future)).containsEntry("ready", true);
+  }
+
+  @Test
+  void dispatchesEventsInArrivalOrder() throws Exception {
+    int eventCount = 20;
+    Event<Integer> event =
+        new Event<>("network.testEvent", params -> ((Number) params.get("seq")).intValue());
+    List<Integer> received = Collections.synchronizedList(new ArrayList<>());
+    CountDownLatch latch = new CountDownLatch(eventCount);
+
+    connection.addListener(
+        "sub-1",
+        event,
+        seq -> {
+          if (seq == 0) {
+            try {
+              Thread.sleep(50);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          }
+          received.add(seq);
+          latch.countDown();
+        });
+
+    for (int i = 0; i < eventCount; i++) {
+      respond(
+          "{\"type\": \"event\", \"method\": \"network.testEvent\", \"params\": {\"seq\": "
+              + i
+              + "}}");
+    }
+
+    assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+    List<Integer> expected = new ArrayList<>();
+    for (int i = 0; i < eventCount; i++) {
+      expected.add(i);
+    }
+    assertThat(received).containsExactlyElementsOf(expected);
+  }
+
+  @Test
+  void allowsEventHandlerToSendCommandsWithoutDeadlocking() throws Exception {
+    Event<String> event =
+        new Event<>("network.beforeRequestSent", params -> String.valueOf(params.get("request")));
+    CompletableFuture<Map<String, Object>> commandResult = new CompletableFuture<>();
+
+    connection.addListener(
+        "sub-1",
+        event,
+        req -> {
+          try {
+            Map<String, Object> res =
+                connection.sendAndWait(
+                    new Command<Map<String, Object>>(
+                        "network.continueRequest", Map.of("request", req), Json.MAP_TYPE),
+                    TIMEOUT);
+            commandResult.complete(res);
+          } catch (Throwable t) {
+            commandResult.completeExceptionally(t);
+          }
+        });
+
+    respond(
+        "{\"type\": \"event\", \"method\": \"network.beforeRequestSent\","
+            + " \"params\": {\"request\": \"req-1\"}}");
+    respondWithResult(awaitSentId(), "{\"continued\": true}");
+
+    assertThat(get(commandResult)).containsEntry("continued", true);
+  }
+
+  @Test
+  void continuesDispatchingEventsAfterHandlerThrows() throws Exception {
+    Event<Integer> event =
+        new Event<>("log.entryAdded", params -> ((Number) params.get("seq")).intValue());
+    CompletableFuture<Integer> secondEvent = new CompletableFuture<>();
+
+    connection.addListener(
+        "sub-1",
+        event,
+        seq -> {
+          if (seq == 1) {
+            throw new IllegalStateException("handler failure");
+          }
+          secondEvent.complete(seq);
+        });
+
+    respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 1}}");
+    respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 2}}");
+
+    assertThat(get(secondEvent)).isEqualTo(2);
+  }
+
+  @Test
+  void ignoresEventsArrivingAfterClose() {
+    Event<Integer> event =
+        new Event<>("log.entryAdded", params -> ((Number) params.get("seq")).intValue());
+    connection.addListener("sub-1", event, seq -> {});
+
+    connection.close();
+    respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 1}}");
+  }
+
+  @Test
+  void continuesDeliveringToOtherListenersWhenOneThrows() throws Exception {
+    Event<Integer> event =
+        new Event<>("log.entryAdded", params -> ((Number) params.get("seq")).intValue());
+    CompletableFuture<Integer> siblingReceived = new CompletableFuture<>();
+
+    connection.addListener(
+        "sub-1",
+        event,
+        seq -> {
+          throw new IllegalStateException("first listener failed");
+        });
+    connection.addListener("sub-2", event, siblingReceived::complete);
+
+    respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 42}}");
+
+    assertThat(get(siblingReceived)).isEqualTo(42);
+  }
+
+  @Test
+  void ignoresMalformedJsonWithoutBreakingSubsequentMessages() throws Exception {
+    Event<Integer> event =
+        new Event<>("log.entryAdded", params -> ((Number) params.get("seq")).intValue());
+    CompletableFuture<Integer> received = new CompletableFuture<>();
+    connection.addListener("sub-1", event, received::complete);
+
+    respond("{not valid json");
+    respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 7}}");
+
+    assertThat(get(received)).isEqualTo(7);
   }
 
   private Throwable sendAndWaitFailure(String error, String message) throws Exception {
