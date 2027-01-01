@@ -101,6 +101,11 @@ public class ProtocolHandshake {
               "Unable to parse remote response: " + string(response), e));
     }
 
+    if (blob == null) {
+      return Either.left(
+          new SessionNotCreatedException("Unable to parse remote response: " + string(response)));
+    }
+
     InitialHandshakeResponse initialResponse =
         new InitialHandshakeResponse(time, response.getStatus(), blob);
 

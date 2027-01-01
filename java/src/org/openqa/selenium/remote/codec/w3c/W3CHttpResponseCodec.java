@@ -99,6 +99,11 @@ public class W3CHttpResponseCodec extends AbstractHttpResponseCodec {
         response.setValue(content);
       } else {
         Map<String, Object> org = json.toType(content, MAP_TYPE);
+        if (org == null) {
+          response.setState("unknown error");
+          response.setValue(new WebDriverException("An unknown error has occurred"));
+          return response;
+        }
         Map<String, Object> obj;
 
         Object w3cWrappedValue = org.get("value");
@@ -151,7 +156,9 @@ public class W3CHttpResponseCodec extends AbstractHttpResponseCodec {
     if (!content.isEmpty()) {
       if (contentType.startsWith("application/json")) {
         Map<String, Object> parsed = json.toType(content, MAP_TYPE);
-        if (parsed.containsKey("value")) {
+        if (parsed == null) {
+          response.setValue(null);
+        } else if (parsed.containsKey("value")) {
           Object value = parsed.get("value");
           response.setValue(value);
         } else {
