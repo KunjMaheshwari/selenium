@@ -317,7 +317,7 @@ describe('WebDriver', function () {
     let driver = executor.createDriver()
     return driver
       .quit()
-      .then((_) => driver.get('http://www.google.com'))
+      .then((_) => driver.get('http://www.example.com'))
       .then(assert.fail, verifyError)
   })
 
@@ -419,7 +419,7 @@ describe('WebDriver', function () {
       let executor = new FakeExecutor()
         .expect(CName.GET_TITLE)
         .expect(CName.GET_CURRENT_URL)
-        .andReturnSuccess('http://www.google.com')
+        .andReturnSuccess('http://www.example.com')
         .end()
 
       const driver = executor.createDriver()
@@ -429,7 +429,7 @@ describe('WebDriver', function () {
           return driver.getCurrentUrl()
         })
         .then(function (value) {
-          assert.strictEqual('http://www.google.com', value)
+          assert.strictEqual('http://www.example.com', value)
         })
     })
 
@@ -441,7 +441,7 @@ describe('WebDriver', function () {
         })
         .andReturnError(new StubError())
         .expect(CName.GET_CURRENT_URL)
-        .andReturnSuccess('http://www.google.com')
+        .andReturnSuccess('http://www.example.com')
         .end()
 
       const driver = executor.createDriver()
@@ -452,7 +452,7 @@ describe('WebDriver', function () {
           assertIsStubError(e)
           return driver.getCurrentUrl()
         })
-        .then((url) => assert.strictEqual('http://www.google.com', url))
+        .then((url) => assert.strictEqual('http://www.example.com', url))
     })
   })
 

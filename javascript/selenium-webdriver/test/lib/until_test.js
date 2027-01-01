@@ -225,20 +225,20 @@ describe('until', function () {
   })
 
   it('testUntilUrlIs', function () {
-    var urls = ['http://www.foo.com', 'https://boo.com', 'http://docs.yes.com']
+    var urls = ['http://www.foo.example', 'https://boo.example', 'http://docs.yes.example']
     executor.on(CommandName.GET_CURRENT_URL, () => urls.shift())
 
-    return driver.wait(until.urlIs('https://boo.com'), 5000).then(function () {
-      assert.deepStrictEqual(urls, ['http://docs.yes.com'])
+    return driver.wait(until.urlIs('https://boo.example'), 5000).then(function () {
+      assert.deepStrictEqual(urls, ['http://docs.yes.example'])
     })
   })
 
   it('testUntilUrlContains', function () {
-    var urls = ['http://foo.com', 'https://groups.froogle.com', 'http://google.com']
+    var urls = ['http://foo.example', 'https://groups.sub.example', 'http://other.example']
     executor.on(CommandName.GET_CURRENT_URL, () => urls.shift())
 
-    return driver.wait(until.urlContains('oogle.com'), 5000).then(function () {
-      assert.deepStrictEqual(urls, ['http://google.com'])
+    return driver.wait(until.urlContains('sub.example'), 5000).then(function () {
+      assert.deepStrictEqual(urls, ['http://other.example'])
     })
   })
 
