@@ -27,6 +27,7 @@ const { WebDriver } = require('selenium-webdriver/lib/webdriver')
 const { Session } = require('selenium-webdriver/lib/session')
 const { Capabilities } = require('selenium-webdriver/lib/capabilities')
 const command = require('selenium-webdriver/lib/command')
+const error = require('selenium-webdriver/lib/error')
 
 function startEchoServer() {
   return new Promise((resolve) => {
@@ -210,6 +211,79 @@ describe('bidi_connection', function () {
     assert.strictEqual(session.getId(), 'test-session-id')
     await assert.rejects(getBidiConnection(driver), /BiDi connection error/)
     await assert.doesNotReject(driver.quit())
+  })
+
+  it('createSession() succeeds and opens BiDi when webSocketUrl: true is requested and valid URL is returned', async function () {
+    const started = await startEchoServer()
+    server = started.server
+
+    let connections = 0
+    server.on('connection', () => connections++)
+
+    const driver = WebDriver.createSession(
+      newSessionExecutor({ webSocketUrl: started.url }),
+      new Capabilities({ webSocketUrl: true }),
+    )
+    const session = await driver.getSession()
+    assert.strictEqual(session.getId(), 'test-session-id')
+    assert.strictEqual(connections, 1)
+    await driver.quit()
+  })
+
+  it('createSession() fails and quits when webSocketUrl: true is requested and BiDi connection fails', async function () {
+    const started = await startEchoServer()
+    await closeServer(started.server)
+
+    let quitSent = false
+    const executor = {
+      async execute(cmd) {
+        if (cmd.getName() === command.Name.NEW_SESSION) {
+          return new Session('test-session-id', { webSocketUrl: started.url })
+        }
+        if (cmd.getName() === command.Name.QUIT) {
+          quitSent = true
+          return null
+        }
+        return null
+      },
+    }
+
+    const driver = WebDriver.createSession(executor, new Capabilities({ webSocketUrl: true }))
+    await assert.rejects(driver.getSession(), error.SessionNotCreatedError)
+    assert.strictEqual(quitSent, true)
+  })
+
+  it('createSession() fails and quits when webSocketUrl: true is requested and response has null webSocketUrl', async function () {
+    let quitSent = false
+    const executor = {
+      async execute(cmd) {
+        if (cmd.getName() === command.Name.NEW_SESSION) {
+          return new Session('test-session-id', { webSocketUrl: null })
+        }
+        if (cmd.getName() === command.Name.QUIT) {
+          quitSent = true
+          return null
+        }
+        return null
+      },
+    }
+
+    const driver = WebDriver.createSession(executor, new Capabilities({ webSocketUrl: true }))
+    await assert.rejects(driver.getSession(), (err) => {
+      assert.ok(err instanceof error.SessionNotCreatedError)
+      assert.strictEqual(err.message, 'BiDi was enabled, but the remote end did not return a valid webSocketUrl: null')
+      return true
+    })
+    assert.strictEqual(quitSent, true)
+  })
+
+  it('createSession() does not fail for safari:experimentalWebSocketUrl when webSocketUrl is absent', async function () {
+    const driver = WebDriver.createSession(
+      newSessionExecutor({}),
+      new Capabilities({ 'safari:experimentalWebSocketUrl': true }),
+    )
+    const session = await driver.getSession()
+    assert.strictEqual(session.getId(), 'test-session-id')
   })
 
   for (const [name, onQuit] of [

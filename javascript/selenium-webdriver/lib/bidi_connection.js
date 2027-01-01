@@ -16,6 +16,7 @@
 // under the License.
 
 const BiDi = require('../bidi')
+const error = require('./error')
 
 /**
  * One BiDi connection per session, kept outside the WebDriver class itself so
@@ -40,10 +41,27 @@ const connections = new WeakMap()
  */
 const clientConfigs = new WeakMap()
 
-// A failed connection only warns, so that classic commands keep working.
-async function openBidiConnection(session, clientConfig) {
+// When BiDi was explicitly requested (webSocketUrl: true), a missing/invalid
+// webSocketUrl or a failed WebSocket connection fails session creation.
+// When BiDi was not requested, a failed connection only warns so classic
+// commands keep working.
+async function openBidiConnection(session, clientConfig, bidiRequested = false) {
   clientConfigs.set(session, clientConfig)
-  if (!session.getCapabilities().get('webSocketUrl')) {
+  const webSocketUrl = session.getCapabilities().get('webSocketUrl')
+  if (bidiRequested) {
+    if (typeof webSocketUrl !== 'string' || !/^wss?:\/\//i.test(webSocketUrl) || !URL.canParse(webSocketUrl)) {
+      throw new error.SessionNotCreatedError(
+        `BiDi was enabled, but the remote end did not return a valid webSocketUrl: ${webSocketUrl}`,
+      )
+    }
+    try {
+      await connectionFor(session)
+    } catch (err) {
+      throw new error.SessionNotCreatedError(`BiDi was enabled, but could not open the BiDi connection: ${err.message}`)
+    }
+    return
+  }
+  if (!webSocketUrl) {
     return
   }
   try {

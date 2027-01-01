@@ -268,6 +268,106 @@ describe('WebDriver', function () {
         assertIsStubError(err)
       })
     })
+
+    it('fails session creation and quits when BiDi is requested but webSocketUrl is missing', async function () {
+      let aSession = new Session(SESSION_ID, { browserName: 'firefox' })
+      let quitCalled = false
+      let executor = new FakeExecutor()
+        .expect(CName.NEW_SESSION)
+        .withParameters({
+          capabilities: {
+            alwaysMatch: { browserName: 'firefox', webSocketUrl: true },
+            firstMatch: [{}],
+          },
+        })
+        .andReturnSuccess(aSession)
+        .expect(CName.QUIT)
+        .andReturnSuccess(null)
+        .end()
+
+      const driver = WebDriver.createSession(
+        executor,
+        { browserName: 'firefox', webSocketUrl: true },
+        () => (quitCalled = true),
+      )
+
+      await assert.rejects(driver.getSession(), (err) => {
+        assert.ok(err instanceof error.SessionNotCreatedError)
+        assert.strictEqual(
+          err.message,
+          'BiDi was enabled, but the remote end did not return a valid webSocketUrl: undefined',
+        )
+        return true
+      })
+      assert.ok(quitCalled)
+    })
+
+    it('fails session creation and quits when BiDi is requested but webSocketUrl is invalid', async function () {
+      for (const badUrl of [false, '', 'http://localhost:9222/session']) {
+        let aSession = new Session(SESSION_ID, { browserName: 'firefox', webSocketUrl: badUrl })
+        let executor = new FakeExecutor()
+          .expect(CName.NEW_SESSION)
+          .withParameters({
+            capabilities: {
+              alwaysMatch: { browserName: 'firefox', webSocketUrl: true },
+              firstMatch: [{}],
+            },
+          })
+          .andReturnSuccess(aSession)
+          .expect(CName.QUIT)
+          .andReturnSuccess(null)
+          .end()
+
+        const driver = WebDriver.createSession(executor, { browserName: 'firefox', webSocketUrl: true })
+
+        await assert.rejects(driver.getSession(), (err) => {
+          assert.ok(err instanceof error.SessionNotCreatedError)
+          assert.strictEqual(
+            err.message,
+            `BiDi was enabled, but the remote end did not return a valid webSocketUrl: ${badUrl}`,
+          )
+          return true
+        })
+      }
+    })
+
+    it('surfaces SessionNotCreatedError even if cleanup QUIT fails', async function () {
+      let aSession = new Session(SESSION_ID, { browserName: 'firefox' })
+      let executor = new FakeExecutor()
+        .expect(CName.NEW_SESSION)
+        .withParameters({
+          capabilities: {
+            alwaysMatch: { browserName: 'firefox', webSocketUrl: true },
+            firstMatch: [{}],
+          },
+        })
+        .andReturnSuccess(aSession)
+        .expect(CName.QUIT)
+        .andReturnError(new StubError())
+        .end()
+
+      const driver = WebDriver.createSession(executor, { browserName: 'firefox', webSocketUrl: true })
+
+      await assert.rejects(driver.getSession(), error.SessionNotCreatedError)
+    })
+
+    it('allows classic session when BiDi was not requested even with malformed webSocketUrl', async function () {
+      let aSession = new Session(SESSION_ID, { browserName: 'firefox', webSocketUrl: 'not-a-ws-url' })
+      let executor = new FakeExecutor()
+        .expect(CName.NEW_SESSION)
+        .withParameters({
+          capabilities: {
+            alwaysMatch: { browserName: 'firefox', webSocketUrl: false },
+            firstMatch: [{}],
+          },
+        })
+        .andReturnSuccess(aSession)
+        .end()
+
+      const driver = WebDriver.createSession(executor, { browserName: 'firefox', webSocketUrl: false })
+      const resolved = await driver.getSession()
+      assert.strictEqual(resolved, aSession)
+    })
   })
 
   it('testDoesNotExecuteCommandIfSessionDoesNotResolve', function () {
