@@ -33,7 +33,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -76,6 +78,14 @@ public class Connection implements Closeable {
   private final ThreadLocal<Boolean> dispatchingEvents = ThreadLocal.withInitial(() -> false);
   private final ReadWriteLock callbacksLock = new ReentrantReadWriteLock(true);
   private final Map<Event<?>, Map<String, Consumer<?>>> eventCallbacks = new HashMap<>();
+  // Per-connection single-threaded executor preserves wire arrival order for BiDi events while
+  // command responses stay on EXECUTOR so event handlers can call sendAndWait without deadlocking.
+  private final ExecutorService eventExecutor =
+      Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "BiDi Event Dispatcher");
+        thread.setDaemon(true);
+        return thread;
+      });
   private final HttpClient client;
   private final WebSocket socket;
   private final AtomicBoolean underlyingSocketClosed = new AtomicBoolean(false);
@@ -358,6 +368,7 @@ public class Connection implements Closeable {
       underlyingSocketClosed.set(true);
       socket.close();
     }
+    eventExecutor.shutdown();
     client.close();
   }
 
@@ -365,13 +376,7 @@ public class Connection implements Closeable {
 
     @Override
     public void onText(CharSequence data) {
-      EXECUTOR.execute(() -> {
-        try {
-          handle(data);
-        } catch (RuntimeException e) {
-          throw new BiDiException("Unable to process BiDi response: " + data, e);
-        }
-      });
+      handle(data);
     }
 
     @Override
@@ -392,12 +397,42 @@ public class Connection implements Closeable {
     String asString = String.valueOf(data);
     LOG.log(Level.FINE, "<- {0}", asString);
 
-    Map<String, Object> raw = JSON.toType(asString, MAP_TYPE);
+    Map<String, Object> raw;
+    try {
+      raw = JSON.toType(asString, MAP_TYPE);
+    } catch (RuntimeException e) {
+      throw new BiDiException("Unable to process BiDi response: " + data, e);
+    }
+
+    if (raw == null) {
+      LOG.warning(() -> "Unhandled type BiDi response type: " + data);
+      return;
+    }
+
     if (raw.get("id") instanceof Number
         && (raw.get("result") != null || raw.get("error") != null)) {
-      handleResponse(raw);
+      EXECUTOR.execute(() -> {
+        try {
+          handleResponse(raw);
+        } catch (RuntimeException e) {
+          throw new BiDiException("Unable to process BiDi response: " + data, e);
+        }
+      });
     } else if (raw.get("method") instanceof String && raw.get("params") instanceof Map) {
-      handleEventResponse(raw);
+      if (eventExecutor.isShutdown()) {
+        return;
+      }
+      try {
+        eventExecutor.execute(() -> {
+          try {
+            handleEventResponse(raw);
+          } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Unable to process BiDi event: " + raw.get("method"), e);
+          }
+        });
+      } catch (RejectedExecutionException ignored) {
+        LOG.log(Level.FINE, "Ignoring BiDi event received after connection closed: {0}", asString);
+      }
     } else {
       LOG.warning(() -> "Unhandled type BiDi response type: " + data);
     }
