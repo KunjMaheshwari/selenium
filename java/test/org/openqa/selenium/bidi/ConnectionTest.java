@@ -280,7 +280,10 @@ class ConnectionTest {
         });
 
     for (int i = 0; i < eventCount; i++) {
-      respond("{\"type\": \"event\", \"method\": \"network.testEvent\", \"params\": {\"seq\": " + i + "}}");
+      respond(
+          "{\"type\": \"event\", \"method\": \"network.testEvent\", \"params\": {\"seq\": "
+              + i
+              + "}}");
     }
 
     assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
@@ -351,6 +354,38 @@ class ConnectionTest {
 
     connection.close();
     respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 1}}");
+  }
+
+  @Test
+  void continuesDeliveringToOtherListenersWhenOneThrows() throws Exception {
+    Event<Integer> event =
+        new Event<>("log.entryAdded", params -> ((Number) params.get("seq")).intValue());
+    CompletableFuture<Integer> siblingReceived = new CompletableFuture<>();
+
+    connection.addListener(
+        "sub-1",
+        event,
+        seq -> {
+          throw new IllegalStateException("first listener failed");
+        });
+    connection.addListener("sub-2", event, siblingReceived::complete);
+
+    respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 42}}");
+
+    assertThat(get(siblingReceived)).isEqualTo(42);
+  }
+
+  @Test
+  void ignoresMalformedJsonWithoutBreakingSubsequentMessages() throws Exception {
+    Event<Integer> event =
+        new Event<>("log.entryAdded", params -> ((Number) params.get("seq")).intValue());
+    CompletableFuture<Integer> received = new CompletableFuture<>();
+    connection.addListener("sub-1", event, received::complete);
+
+    respond("{not valid json");
+    respond("{\"type\": \"event\", \"method\": \"log.entryAdded\", \"params\": {\"seq\": 7}}");
+
+    assertThat(get(received)).isEqualTo(7);
   }
 
   private Throwable sendAndWaitFailure(String error, String message) throws Exception {

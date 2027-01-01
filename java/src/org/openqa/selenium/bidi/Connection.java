@@ -401,7 +401,8 @@ public class Connection implements Closeable {
     try {
       raw = JSON.toType(asString, MAP_TYPE);
     } catch (RuntimeException e) {
-      throw new BiDiException("Unable to process BiDi response: " + data, e);
+      LOG.log(Level.WARNING, "Unable to process BiDi response: " + data, e);
+      return;
     }
 
     if (raw == null) {
@@ -509,7 +510,12 @@ public class Connection implements Closeable {
                   Level.FINE,
                   "Calling callback for {0} using {1} being passed {2}",
                   new Object[] {event.getKey(), obj, finalValue});
-              obj.accept(finalValue);
+              try {
+                obj.accept(finalValue);
+              } catch (RuntimeException e) {
+                LOG.log(
+                    Level.WARNING, "Unable to process BiDi event: " + rawDataMap.get("method"), e);
+              }
             }
           });
     } finally {
