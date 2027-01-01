@@ -31,10 +31,10 @@ const Capabilities = require('selenium-webdriver/lib/capabilities').Capabilities
 describe('http', function () {
   describe('buildPath', function () {
     it('properly replaces path segments with command parameters', function () {
-      const parameters = { sessionId: 'foo', url: 'http://www.google.com' }
+      const parameters = { sessionId: 'foo', url: 'http://www.example.com' }
       const finalPath = http.buildPath('/session/:sessionId/url', parameters)
       assert.strictEqual(finalPath, '/session/foo/url')
-      assert.deepStrictEqual(parameters, { url: 'http://www.google.com' })
+      assert.deepStrictEqual(parameters, { url: 'http://www.example.com' })
     })
 
     it('handles web element references', function () {
@@ -129,12 +129,12 @@ describe('http', function () {
       it('replaces URL parameters with command parameters', function () {
         const command = new Command(CommandName.GET)
           .setParameter('sessionId', 's123')
-          .setParameter('url', 'http://www.google.com')
+          .setParameter('url', 'http://www.example.com')
 
         send.returns(Promise.resolve(new http.Response(200, {}, '')))
 
         return assertSendsSuccessfully(command).then(function (_response) {
-          assertSent('POST', '/session/s123/url', { url: 'http://www.google.com' }, [
+          assertSent('POST', '/session/s123/url', { url: 'http://www.example.com' }, [
             ['Accept', 'application/json; charset=utf-8'],
           ])
         })
@@ -178,7 +178,7 @@ describe('http', function () {
       it('extracts value from JSON response', function () {
         const responseObj = {
           status: error.ErrorCode.SUCCESS,
-          value: 'http://www.google.com',
+          value: 'http://www.example.com',
         }
 
         const command = new Command(CommandName.GET_CURRENT_URL).setParameter('sessionId', 's123')
@@ -187,7 +187,7 @@ describe('http', function () {
 
         return executor.execute(command).then(function (response) {
           assertSent('GET', '/session/s123/url', {}, [['Accept', 'application/json; charset=utf-8']])
-          assert.strictEqual(response, 'http://www.google.com')
+          assert.strictEqual(response, 'http://www.example.com')
         })
       })
 
