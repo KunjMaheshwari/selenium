@@ -76,10 +76,7 @@ describe('CDDL-added BiDi surface', function () {
       const browsingContext = new BrowsingContext(transport, DOMAIN_TOKEN)
 
       for (const imageSize of [{ maxWidth: 0 }, { maxHeight: 0 }, { maxWidth: -1 }, { maxHeight: 1.5 }]) {
-        await assert.rejects(
-          () => browsingContext.captureScreenshot({ context: 'ctx-1', imageSize }),
-          ValidationError,
-        )
+        await assert.rejects(() => browsingContext.captureScreenshot({ context: 'ctx-1', imageSize }), ValidationError)
       }
     })
   })
@@ -129,10 +126,7 @@ describe('CDDL-added BiDi surface', function () {
       const { transport } = recording({})
       const emulation = new Emulation(transport, DOMAIN_TOKEN)
 
-      await assert.rejects(
-        () => emulation.setTextLayoutModeOverride({ textLayoutMode: 'desktop' }),
-        ValidationError,
-      )
+      await assert.rejects(() => emulation.setTextLayoutModeOverride({ textLayoutMode: 'desktop' }), ValidationError)
       await assert.rejects(() => emulation.setTextLayoutModeOverride({}), ValidationError)
     })
   })
