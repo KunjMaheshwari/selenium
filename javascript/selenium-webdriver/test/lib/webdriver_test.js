@@ -291,17 +291,14 @@ describe('WebDriver', function () {
         () => (quitCalled = true),
       )
 
-      await assert.rejects(
-        driver.getSession(),
-        (err) => {
-          assert.ok(err instanceof error.SessionNotCreatedError)
-          assert.strictEqual(
-            err.message,
-            'BiDi was enabled, but the remote end did not return a valid webSocketUrl: undefined',
-          )
-          return true
-        },
-      )
+      await assert.rejects(driver.getSession(), (err) => {
+        assert.ok(err instanceof error.SessionNotCreatedError)
+        assert.strictEqual(
+          err.message,
+          'BiDi was enabled, but the remote end did not return a valid webSocketUrl: undefined',
+        )
+        return true
+      })
       assert.ok(quitCalled)
     })
 
@@ -323,17 +320,14 @@ describe('WebDriver', function () {
 
         const driver = WebDriver.createSession(executor, { browserName: 'firefox', webSocketUrl: true })
 
-        await assert.rejects(
-          driver.getSession(),
-          (err) => {
-            assert.ok(err instanceof error.SessionNotCreatedError)
-            assert.strictEqual(
-              err.message,
-              `BiDi was enabled, but the remote end did not return a valid webSocketUrl: ${badUrl}`,
-            )
-            return true
-          },
-        )
+        await assert.rejects(driver.getSession(), (err) => {
+          assert.ok(err instanceof error.SessionNotCreatedError)
+          assert.strictEqual(
+            err.message,
+            `BiDi was enabled, but the remote end did not return a valid webSocketUrl: ${badUrl}`,
+          )
+          return true
+        })
       }
     })
 

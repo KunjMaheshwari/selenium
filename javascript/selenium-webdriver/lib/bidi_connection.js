@@ -57,9 +57,7 @@ async function openBidiConnection(session, clientConfig, bidiRequested = false) 
     try {
       await connectionFor(session)
     } catch (err) {
-      throw new error.SessionNotCreatedError(
-        `BiDi was enabled, but could not open the BiDi connection: ${err.message}`,
-      )
+      throw new error.SessionNotCreatedError(`BiDi was enabled, but could not open the BiDi connection: ${err.message}`)
     }
     return
   }
